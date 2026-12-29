@@ -46,11 +46,11 @@ export function createFestiveEnvMap(renderer) {
   });
   envScene.add(new THREE.Mesh(skyGeo, skyMat));
 
-  const sun = new THREE.Mesh(new THREE.SphereGeometry(3.6, 12, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(4.8, 4.1, 2.8) }));
+  const sun = new THREE.Mesh(new THREE.SphereGeometry(3.6, 12, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(4.9, 4.2, 2.9) }));
   sun.position.set(10, 13, 8);
   envScene.add(sun);
 
-  const rim = new THREE.Mesh(new THREE.SphereGeometry(4.2, 12, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.6, 3.8) }));
+  const rim = new THREE.Mesh(new THREE.SphereGeometry(4.2, 12, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.8, 4.0) }));
   rim.position.set(-12, 7, -6);
   envScene.add(rim);
 
@@ -75,17 +75,14 @@ function createPinataFringeTex() {
 
   for (let r = 0; r < rows; r++) {
     const y0 = r * rowH;
-    const col = bands[r % bands.length];
-    g.fillStyle = col;
+    g.fillStyle = bands[r % bands.length];
     g.fillRect(0, y0, W, rowH + 2);
 
-    // Subtle metallic confetti sparkle strip every 3rd band
     if (r % 3 === 1) {
-      g.fillStyle = 'rgba(255, 250, 210, 0.25)';
+      g.fillStyle = 'rgba(255, 250, 210, 0.28)';
       g.fillRect(0, y0, W, rowH * 0.45);
     }
 
-    // Crisp scalloped fringe cuts along the bottom of every crepe paper row!
     const cuts = 32;
     const step = W / cuts;
     for (let i = 0; i < cuts; i++) {
@@ -95,7 +92,7 @@ function createPinataFringeTex() {
       g.arc(x + step * 0.5, y0 + rowH, step * 0.48, Math.PI, Math.PI * 2);
       g.fill();
 
-      g.strokeStyle = 'rgba(255, 255, 255, 0.32)';
+      g.strokeStyle = 'rgba(255, 255, 255, 0.34)';
       g.lineWidth = 1.6;
       g.beginPath();
       g.moveTo(x + step * 0.5, y0 + rowH * 0.42);
@@ -112,7 +109,7 @@ function createPinataFringeTex() {
   return { map: toTex(c), bumpMap: toTex(bc, 1, 1, false) };
 }
 
-// Striped Metallic Star-Horn Cone Texture!
+// Striped Metallic Star-Horn Cone Texture
 function createHornTex() {
   const W = 256, H = 256;
   const c = makeCanvas(W, H);
@@ -123,7 +120,7 @@ function createHornTex() {
   for (let r = 0; r < rows; r++) {
     g.fillStyle = cols[r % cols.length];
     g.fillRect(0, r * rh, W, rh + 1);
-    g.fillStyle = 'rgba(255,255,255,0.28)';
+    g.fillStyle = 'rgba(255,255,255,0.30)';
     g.fillRect(0, r * rh, W, 5);
     g.fillStyle = 'rgba(0,0,0,0.12)';
     g.fillRect(0, r * rh + rh - 4, W, 4);
@@ -131,16 +128,40 @@ function createHornTex() {
   return toTex(c);
 }
 
-// Crisp Glossy "2026" Medallion Emblem pinned on front of the Piñata!
-function createBadgeTex(text = '2026', bgTop = '#fff8df', bgBot = '#ffd248', stroke = '#ff4464') {
+// Glossy Candy-Striped & Gold Fiesta Party Bat Texture!
+function createBatTex() {
+  const W = 256, H = 256;
+  const c = makeCanvas(W, H);
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff5dc';
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = '#ff4468';
+  for (let y = -W; y < H + W; y += 44) {
+    g.beginPath();
+    g.moveTo(0, y);
+    g.lineTo(W, y + 60);
+    g.lineTo(W, y + 82);
+    g.lineTo(0, y + 22);
+    g.closePath();
+    g.fill();
+  }
+  // Golden handle grip wrap at bottom
+  g.fillStyle = '#ffbe26';
+  g.fillRect(0, H * 0.72, W, H * 0.28);
+  g.fillStyle = '#1a3254';
+  for (let y = H * 0.76; y < H; y += 16) g.fillRect(0, y, W, 5);
+  return toTex(c);
+}
+
+// Crisp Glossy "BYE-BYE 2026" Medallion Seal pinned on front of the Piñata!
+function createBadgeTex(text = '2026') {
   const S = 512;
   const c = makeCanvas(S, S);
   const g = c.getContext('2d');
   g.clearRect(0, 0, S, S);
 
-  // Scalloped rosette seal background
   const cx = S / 2, cy = S / 2;
-  g.fillStyle = stroke;
+  g.fillStyle = '#ff4464';
   g.beginPath();
   for (let i = 0; i < 32; i++) {
     const a = (i / 32) * Math.PI * 2;
@@ -152,8 +173,8 @@ function createBadgeTex(text = '2026', bgTop = '#fff8df', bgBot = '#ffd248', str
   g.fill();
 
   const rad = g.createLinearGradient(0, 40, 0, S - 40);
-  rad.addColorStop(0, bgTop);
-  rad.addColorStop(1, bgBot);
+  rad.addColorStop(0, '#fffaf0');
+  rad.addColorStop(1, '#ffd44c');
   g.fillStyle = rad;
   g.beginPath();
   g.arc(cx, cy, 188, 0, Math.PI * 2);
@@ -165,16 +186,16 @@ function createBadgeTex(text = '2026', bgTop = '#fff8df', bgBot = '#ffd248', str
   g.arc(cx, cy, 172, 0, Math.PI * 2);
   g.stroke();
 
-  g.fillStyle = '#ff4464';
+  g.fillStyle = '#ff3c62';
   g.font = '900 44px "Trebuchet MS", sans-serif';
   g.textAlign = 'center';
   g.fillText('BYE-BYE', cx, cy - 52);
 
   g.fillStyle = '#182c48';
-  g.font = '900 116px "Trebuchet MS", sans-serif';
+  g.font = '900 118px "Trebuchet MS", sans-serif';
   g.fillText(text, cx, cy + 54);
 
-  g.fillStyle = '#e8880c';
+  g.fillStyle = '#e07a06';
   g.font = '900 32px "Trebuchet MS", sans-serif';
   g.fillText('★ SMASH ME! ★', cx, cy + 114);
 
@@ -196,8 +217,7 @@ function createTerraceFloorTex() {
       g.fillRect(x + 3, y + 3, step - 6, step - 6);
     }
   }
-  // Festive golden starburst compass inlay in center
-  g.strokeStyle = 'rgba(236, 174, 48, 0.35)';
+  g.strokeStyle = 'rgba(236, 174, 48, 0.36)';
   g.lineWidth = 6;
   g.beginPath();
   g.arc(S / 2, S / 2, 180, 0, Math.PI * 2);
@@ -205,24 +225,24 @@ function createTerraceFloorTex() {
   return toTex(c, 3, 3, true);
 }
 
-// Lucky Red Envelope / Gold Coin Bonus Orb Texture
-function createLuckyOrbTex() {
+// 3 Distinct Mid-Air Bonus Orb Textures: Lucky Red Envelope, Golden Fever Star, Party Popper!
+function createBonusOrbTex(topCol, botCol, bandCol, label) {
   const S = 256;
   const c = makeCanvas(S, S);
   const g = c.getContext('2d');
   const grad = g.createLinearGradient(0, 0, 0, S);
-  grad.addColorStop(0, '#ff5c6c');
-  grad.addColorStop(1, '#d81636');
+  grad.addColorStop(0, topCol);
+  grad.addColorStop(1, botCol);
   g.fillStyle = grad;
   g.fillRect(0, 0, S, S);
 
-  g.fillStyle = '#ffe052';
-  g.fillRect(0, 108, S, 40);
-  g.fillStyle = '#182c48';
+  g.fillStyle = bandCol;
+  g.fillRect(0, 102, S, 52);
+  g.fillStyle = '#162844';
   g.font = '900 28px "Trebuchet MS", sans-serif';
   g.textAlign = 'center';
-  g.fillText('★ 2027 ★', 64, 138);
-  g.fillText('★ 2027 ★', 192, 138);
+  g.fillText(label, 64, 138);
+  g.fillText(label, 192, 138);
   return toTex(c);
 }
 
@@ -241,7 +261,7 @@ function createSparkTex() {
   const g = c.getContext('2d');
   const rad = g.createRadialGradient(32, 32, 0, 32, 32, 28);
   rad.addColorStop(0, 'rgba(255,255,255,1)');
-  rad.addColorStop(0.32, 'rgba(255,244,180,0.72)');
+  rad.addColorStop(0.32, 'rgba(255,244,180,0.74)');
   rad.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = rad;
   g.fillRect(0, 0, 64, 64);
@@ -259,10 +279,13 @@ export function createNewYearTextures(renderer) {
     env: createFestiveEnvMap(renderer),
     fringe: createPinataFringeTex(),
     horn: createHornTex(),
+    bat: createBatTex(),
     badge2026: createBadgeTex('2026'),
     floor: createTerraceFloorTex(),
-    luckyOrb: createLuckyOrbTex(),
-    glow: createRadialTex([[0, 'rgba(255,255,255,1)'], [0.35, 'rgba(255,238,175,0.62)'], [1, 'rgba(255,255,255,0)']]),
+    orbLucky: createBonusOrbTex('#ff5868', '#d41236', '#ffe052', '★ 2027 ★'),
+    orbFever: createBonusOrbTex('#ffe658', '#f2920c', '#ffffff', '★ FEVER ★'),
+    orbPopper: createBonusOrbTex('#2ce8de', '#1e84f6', '#ffe24d', '★ POP! ★'),
+    glow: createRadialTex([[0, 'rgba(255,255,255,1)'], [0.35, 'rgba(255,238,175,0.65)'], [1, 'rgba(255,255,255,0)']]),
     spark: createSparkTex(),
   };
 }
