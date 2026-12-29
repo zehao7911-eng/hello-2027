@@ -1,9 +1,9 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { createNewYearTextures } from './textures.js?v=2';
-import { FestivePostFX } from './postfx.js?v=2';
-import { FestiveAudio } from './audio.js?v=2';
-import { CelebrationTerrace } from './terrace.js?v=2';
-import { StarPinata } from './pinata.js?v=2';
+import { createNewYearTextures } from './textures.js?v=3';
+import { FestivePostFX } from './postfx.js?v=3';
+import { FestiveAudio } from './audio.js?v=3';
+import { CelebrationTerrace } from './terrace.js?v=3';
+import { StarPinata } from './pinata.js?v=3';
 
 const FORTUNES = [
   { ico: '⭐', title: '2027 GOLDEN MAGNET', charm: '🍀 WEALTH', wish: 'Unexpected breakthroughs & golden opportunities find you effortlessly in 2027!' },
@@ -13,6 +13,22 @@ const FORTUNES = [
   { ico: '👑', title: '2027 LUCKY ROYALTY', charm: '💎 MAGIC', wish: 'Green lights, perfect timing & sweet surprises follow you all through 2027!' },
   { ico: '🌈', title: '2027 RADIANT SPARK', charm: '☀️ GLOW', wish: 'Fresh energy, calm confidence & vibrant creative wins bloom around you!' },
 ];
+
+const SAVE_KEY = 'hello2027_v3_album';
+function loadAlbum() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
+    return {
+      best: Number(raw.best) || 0,
+      unlocked: Array.isArray(raw.unlocked) ? raw.unlocked.filter((i) => Number.isInteger(i) && i >= 0 && i < FORTUNES.length) : [],
+    };
+  } catch {
+    return { best: 0, unlocked: [] };
+  }
+}
+function saveAlbum(data) {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch {}
+}
 
 const stageEl = document.getElementById('portrait-stage');
 const glCanvas = document.getElementById('gl-canvas');
@@ -37,13 +53,15 @@ const fbFill = document.getElementById('fb-fill');
 const fbText = document.getElementById('fb-text');
 const resultPanel = document.getElementById('result-panel');
 const resultStars = [...document.querySelectorAll('.res-star')];
+const albumBadge = document.getElementById('album-badge');
 const fortuneIco = document.getElementById('fortune-ico');
 const fortuneArchetype = document.getElementById('fortune-archetype');
 const fortuneCharm = document.getElementById('fortune-charm');
+const newTag = document.getElementById('new-tag');
 const fortuneWish = document.getElementById('fortune-wish');
 const resScore = document.getElementById('res-score');
+const resBest = document.getElementById('res-best');
 const resCombo = document.getElementById('res-combo');
-const resCrits = document.getElementById('res-crits');
 const replayBtn = document.getElementById('replay-btn');
 
 // -------- THREE.JS SETUP --------
@@ -69,32 +87,37 @@ const ndc = new THREE.Vector2();
 
 // -------- CAMERA & GAME STATE --------
 const cam = {
-  dist: 8.6,
+  dist: 9.4,
   height: 1.55,
   shake: 0,
   zoom: 0,
 };
 
+const album = loadAlbum();
+const ORB_CYCLE = ['lucky', 'fever', 'popper'];
+
 const state = {
   phase: 'play',         // 'play' | 'finale' | 'celebrate'
-  progress: 0,           // 0 .. 1.0
-  countdownStep: 3,      // 3 -> 2 -> 1 during final 15%!
+  progress: 0,
+  countdownStep: 3,
   score: 0,
   displayScore: 0,
   combo: 0,
   maxCombo: 0,
   comboTimer: 0,
+  feverTimer: 0,         // > 0 activates Rainbow Slash Trail + All-Crits FEVER FRENZY!
   hits: 0,
   crits: 0,
-  luckyCatches: 0,
-  feverCharge: 0,        // 0 .. 100
+  bonusCatches: 0,
+  orbSeq: 0,
+  skyTapCount: 0,
+  feverCharge: 0,
   hitStop: 0,
   fx: { gold: 0, pink: 0, flash: 0 },
   pointer: { down: false, id: null, lastHitAt: 0, lx: 0, ly: 0 },
   resultAnim: { active: false, cur: 0, target: 0 },
   finaleFw: { left: 0, timer: 0 },
   timers: [],
-  fortuneOffset: 0,
 };
 
 const tmpV = new THREE.Vector3();
@@ -185,7 +208,7 @@ function showRewardMedal(icon, title, sub, pts = '', cls = 'gold') {
     (pts ? `<span class="rm-pts">${pts}</span>` : '');
   rewardLayer.appendChild(el);
   while (rewardLayer.children.length > 2) rewardLayer.removeChild(rewardLayer.firstChild);
-  setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 1800);
+  setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 1850);
 }
 
 let calloutTimer = null;
@@ -212,9 +235,22 @@ function scheduleTimer(fn, ms) {
   return id;
 }
 
+function activateFeverFrenzy(dur = 3.5) {
+  state.feverTimer = Math.max(state.feverTimer, dur);
+  audio.setFever(true);
+  state.fx.gold = 0.85;
+  showCallout('FEVER FRENZY!!', 'gold');
+  showRewardMedal('🌈', 'RAINBOW FEVER FRENZY!', 'ALL SLASHES = CRITICAL ×3!!', '', 'fever');
+  setCoach('🌈 FEVER FRENZY! EVERY SWIPE IS A ×3 CRIT!!');
+  updateHUD();
+}
+
 function updateHUD() {
   const pct = Math.min(100, Math.round(state.progress * 100));
   cdFill.style.width = `${pct}%`;
+
+  const inFever = state.feverTimer > 0 && state.phase !== 'celebrate';
+  countdownBar.classList.toggle('fever-frenzy', inFever);
 
   if (state.phase === 'celebrate') {
     cdPct.textContent = '✨ HAPPY NEW YEAR 2027!!';
@@ -227,6 +263,12 @@ function updateHUD() {
     countdownBar.classList.add('finale');
     eraIco.textContent = '✨';
     eraLabel.textContent = `FINAL ${state.countdownStep}!`;
+    eraPill.classList.add('midnight');
+  } else if (inFever) {
+    cdPct.textContent = `🌈 FEVER FRENZY! (${pct}% TO 2027)`;
+    countdownBar.classList.remove('finale');
+    eraIco.textContent = '🌈';
+    eraLabel.textContent = 'FEVER!';
     eraPill.classList.add('midnight');
   } else {
     cdPct.textContent = `${pct}% TO 2027`;
@@ -257,6 +299,8 @@ function resetMatch() {
   clearTimers();
   pinata.reset();
   terrace.setCelebrationPhase(0);
+  terrace.setFountains(false);
+  audio.setFever(false);
   slashPts.length = 0;
   popups.length = 0;
   flyingStars.length = 0;
@@ -276,9 +320,12 @@ function resetMatch() {
   state.combo = 0;
   state.maxCombo = 0;
   state.comboTimer = 0;
+  state.feverTimer = 0;
   state.hits = 0;
   state.crits = 0;
-  state.luckyCatches = 0;
+  state.bonusCatches = 0;
+  state.orbSeq = 0;
+  state.skyTapCount = 0;
   state.feverCharge = 0;
   state.hitStop = 0;
   state.fx = { gold: 0, pink: 0, flash: 0 };
@@ -296,45 +343,55 @@ function resetMatch() {
 function trigger2027GrandFinale() {
   state.phase = 'celebrate';
   state.progress = 1.0;
-  state.hitStop = 0.072;
-  state.fx.flash = 0.92;
+  state.feverTimer = 0;
+  state.hitStop = 0.075;
+  state.fx.flash = 0.94;
   state.fx.gold = 1.0;
-  cam.shake = 0.72;
+  cam.shake = 0.74;
   cam.zoom = 0.65;
 
   terrace.setCelebrationPhase(1.0);
+  terrace.setFountains(true);
   audio.setEnergy(1.0);
+  audio.setFever(false);
   audio.grandShatter2027();
   pinata.shatterInto2027();
   terrace.spawn2027SkyFirework();
 
   state.score += 2027;
-  spawnFlyingStars(0, 1.5, 0, 20);
+  spawnFlyingStars(0, 1.5, 0, 22);
   showCallout('HAPPY 2027!!', 'gold');
-  showRewardMedal('🎆', 'WELCOME TO 2027!!', 'MIDNIGHT CELEBRATION BONUS', '+2027', 'gold');
+  showRewardMedal('✨', 'WELCOME TO 2027!!', 'MIDNIGHT CELEBRATION BONUS', '+2027', 'gold');
   document.getElementById('bottom-dock').classList.add('hidden');
   updateHUD();
 
-  // Launch choreographed multi-color aerial sky fireworks across the harbor!
-  state.finaleFw = { left: 7, timer: 0.32 };
+  state.finaleFw = { left: 8, timer: 0.30 };
 
-  // Reveal Personalized 2027 Fortune Card smoothly once the 3D Gold "2027" Balloon Sculpture shines!
+  // Reveal Collectible 2027 Fortune Keepsake Card!
   scheduleTimer(() => {
-    const fIdx = (state.crits * 2 + state.luckyCatches + state.fortuneOffset) % FORTUNES.length;
-    state.fortuneOffset++;
-    const fort = FORTUNES[fIdx];
+    // Prioritize unlocking an uncollected fortune so players enjoy filling 1/6 -> 6/6!
+    const missing = FORTUNES.map((_, i) => i).filter((i) => !album.unlocked.includes(i));
+    const seed = (state.crits * 2 + state.bonusCatches + state.maxCombo) % FORTUNES.length;
+    const fIdx = missing.length ? missing[seed % missing.length] : seed;
+    const isNewUnlock = !album.unlocked.includes(fIdx);
+    if (isNewUnlock) album.unlocked.push(fIdx);
+    album.best = Math.max(album.best, state.score);
+    saveAlbum(album);
 
+    const fort = FORTUNES[fIdx];
     fortuneIco.textContent = fort.ico;
     fortuneArchetype.textContent = fort.title;
     fortuneCharm.textContent = fort.charm;
     fortuneWish.textContent = fort.wish;
+    newTag.classList.toggle('hidden', !isNewUnlock);
+    albumBadge.textContent = `${album.unlocked.length}/${FORTUNES.length} FOUND`;
 
+    resBest.textContent = String(album.best);
     resCombo.textContent = `${Math.max(1, state.maxCombo)}×`;
-    resCrits.textContent = String(state.crits);
     resScore.textContent = '0';
     state.resultAnim = { active: true, cur: 0, target: state.score };
 
-    const starsEarned = (state.crits >= 2 || state.luckyCatches >= 1 || state.score >= 4500) ? 3 : (state.score >= 3000 ? 2 : 1);
+    const starsEarned = (state.crits >= 2 || state.bonusCatches >= 1 || state.score >= 4500) ? 3 : (state.score >= 3000 ? 2 : 1);
     resultStars.forEach((el) => el.classList.remove('lit'));
     resultPanel.classList.remove('hidden');
 
@@ -344,10 +401,10 @@ function trigger2027GrandFinale() {
         audio.starStamp(i);
       }, 240 + i * 240);
     }
-  }, 1250);
+  }, 1220);
 }
 
-// -------- SLASH & LUCKY CATCH HIT RESOLUTION --------
+// -------- SLASH & 3-TYPE BONUS ORB HIT RESOLUTION --------
 function hitPinata(swipeX, swipeY, pointerScreenX, pointerScreenY, forceCrit = false) {
   if (state.phase === 'celebrate') return;
 
@@ -355,29 +412,28 @@ function hitPinata(swipeX, swipeY, pointerScreenX, pointerScreenY, forceCrit = f
   const sweetW = pinata.getSweetSpotWorldPos();
   const sweetS = worldToScreen(sweetW.x, sweetW.y, sweetW.z);
   const distToSweet = Math.hypot(pointerScreenX - sweetS.x, pointerScreenY - sweetS.y);
-  const isCrit = forceCrit || distToSweet < 56;
+  const isCrit = forceCrit || state.feverTimer > 0 || distToSweet < 58;
 
   state.hits++;
   state.combo++;
   state.maxCombo = Math.max(state.maxCombo, state.combo);
-  state.comboTimer = 1.65;
+  state.comboTimer = 1.7;
   if (isCrit) state.crits++;
 
   const dirLen = Math.hypot(swipeX, swipeY) || 1;
   const dx = swipeX / dirLen;
   const dy = swipeY / dirLen;
 
-  // Progress stepping: crisp 12–16 playful smashes into the dramatic 3-2-1 Finale!
   if (state.phase === 'finale') {
     state.countdownStep--;
     state.progress = Math.min(1.0, 0.85 + (3 - state.countdownStep) * 0.05);
     pinata.applySlashImpact(dx, dy, true, 0.055);
     terrace.spawnHitBurst(center, true, { x: dx, y: dy });
     addScreenBurst(center.x, center.y, center.z, '#ffe04d', 98);
-    cam.shake = 0.42;
-    cam.zoom = 0.85;
+    cam.shake = 0.44;
+    cam.zoom = 0.86;
     state.hitStop = 0.048;
-    state.fx.gold = 0.88;
+    state.fx.gold = 0.90;
 
     const pts = 500;
     state.score += pts;
@@ -388,7 +444,7 @@ function hitPinata(swipeX, swipeY, pointerScreenX, pointerScreenY, forceCrit = f
       audio.fireworkPop();
       showCallout(`${state.countdownStep}!!`, 'gold');
       addPopup(center.x, center.y + 0.6, center.z, `COUNTDOWN ${state.countdownStep}!! +${pts}`, '#ffe458', 1.24);
-      setCoach(state.countdownStep === 1 ? '⚡ ONE FINAL SMASH INTO 2027!!' : `⚡ KEEP SMASHING — ${state.countdownStep} SECONDS LEFT!!`);
+      setCoach(state.countdownStep === 1 ? '⚡ ONE FINAL SMASH INTO 2027!!' : `⚡ KEEP SMASHING — ${state.countdownStep} HITS LEFT!!`);
       updateHUD();
       return;
     }
@@ -396,84 +452,120 @@ function hitPinata(swipeX, swipeY, pointerScreenX, pointerScreenY, forceCrit = f
     return;
   }
 
-  const dmg = isCrit ? 0.088 : 0.056;
+  const dmg = isCrit ? 0.085 : 0.055;
   state.progress = Math.min(0.86, state.progress + dmg);
-  state.feverCharge = Math.min(100, state.feverCharge + (isCrit ? 26 : 14));
+  state.feverCharge = Math.min(100, state.feverCharge + (isCrit ? 26 : 15));
 
   pinata.applySlashImpact(dx, dy, isCrit, dmg);
   terrace.setCelebrationPhase(state.progress * 0.85);
   audio.setEnergy(state.progress);
   audio.pinataHit(state.combo, isCrit);
   terrace.spawnHitBurst(center, isCrit, { x: dx, y: dy });
-  addScreenBurst(center.x, center.y, center.z, isCrit ? '#ffe04d' : '#ff729a', isCrit ? 90 : 58);
+  addScreenBurst(center.x, center.y, center.z, isCrit ? '#ffe04d' : '#ff729a', isCrit ? 92 : 58);
 
-  state.hitStop = isCrit ? 0.044 : 0.024;
+  state.hitStop = isCrit ? 0.042 : 0.022;
   cam.shake = Math.max(cam.shake, isCrit ? 0.34 : 0.16);
   cam.zoom = Math.max(cam.zoom, isCrit ? 0.62 : 0.25);
 
-  const pts = (isCrit ? 350 : 120) + Math.min(200, state.combo * 15);
+  const pts = (isCrit ? 350 : 120) + Math.min(240, state.combo * 16);
   state.score += pts;
   spawnFlyingStars(center.x, center.y, center.z, isCrit ? 12 : 5);
   addPopup(center.x + (Math.random() - 0.5) * 0.5, center.y + 0.5, center.z, isCrit ? `★ CRIT ×3! +${pts}` : `+${pts}`, isCrit ? '#ffe458' : '#ffffff', isCrit ? 1.22 : 1.0);
 
-  if (isCrit) {
+  if (state.combo === 10 && state.feverTimer <= 0) {
+    activateFeverFrenzy(3.5);
+  } else if (isCrit && state.feverTimer <= 0) {
     state.fx.gold = 0.72;
     terrace.spawnFirework((Math.random() - 0.5) * 6.5, 4.4 + Math.random(), -10.5);
     audio.fireworkPop();
     showCallout('PERFECT CRIT!!', 'gold');
     showRewardMedal('⭐', 'GOLDEN SWEET-SPOT!', 'FIREWORK + CANDY FOUNTAIN', `+${pts}`, 'gold');
-  } else if (state.combo === 5 || state.combo === 10) {
+  } else if (state.combo === 5) {
     state.fx.pink = 0.68;
-    showCallout(`${state.combo}× COMBO!!`, 'pink');
-    showRewardMedal('🔥', `${state.combo}× PARTY STREAK!`, 'SKY SHIFTING TO MIDNIGHT', `+${pts}`, 'fever');
+    showCallout('5× COMBO!!', 'pink');
+    showRewardMedal('🔥', '5× PARTY STREAK!', 'SKY SHIFTING TO TWILIGHT', `+${pts}`, 'fever');
   }
 
-  // Eject a glowing mid-air Bonus Lucky Orb ("★ 2027 ★") every 4th hit!
-  if (state.hits % 4 === 0 && state.progress < 0.80) {
-    pinata.spawnLuckyOrb();
-    setCoach('🧧 SLASH THE FLYING 2027 LUCKY ORB FOR +500!!');
+  // Eject cycling Bonus Drops ('lucky' | 'fever' | 'popper') every 3rd–4th hit!
+  if (state.hits % 3 === 0 && state.progress < 0.78) {
+    const kind = ORB_CYCLE[state.orbSeq % ORB_CYCLE.length];
+    state.orbSeq++;
+    pinata.spawnBonusOrb(kind);
+    if (kind === 'fever') setCoach('⭐ SLASH THE GOLDEN FEVER STAR FOR ALL-CRITS!');
+    else if (kind === 'popper') setCoach('🎉 SLASH THE PARTY POPPER FOR 3× FIREWORKS!');
+    else setCoach('🧧 SLASH THE FLYING 2027 LUCKY ORB FOR +500!');
   } else if (state.progress >= 0.85) {
     state.phase = 'finale';
     state.countdownStep = 3;
     terrace.setCelebrationPhase(0.92);
     audio.countdownGong(3);
     showCallout('FINAL 3 · 2 · 1!!', 'gold');
-    showRewardMedal('🎆', 'MIDNIGHT COUNTDOWN!', 'SMASH 3 TIMES TO SHATTER 2026', '', 'fever');
+    showRewardMedal('✨', 'MIDNIGHT COUNTDOWN!', 'SMASH 3 TIMES TO SHATTER 2026', '', 'fever');
     setCoach('⚡ FINAL COUNTDOWN — SMASH 3 TIMES INTO 2027!!');
-  } else if (state.progress > 0.35) {
+  } else if (state.progress > 0.35 && state.feverTimer <= 0) {
     setCoach('AIM FOR THE ORBITING GOLD RING FOR ×3 CRIT!');
   }
 
   updateHUD();
 }
 
-function catchLuckyOrb(orb) {
-  const pos = pinata.popLuckyOrb(orb);
-  if (!pos) return;
-  state.luckyCatches++;
+function catchBonusOrb(orb) {
+  const res = pinata.popBonusOrb(orb);
+  if (!res) return;
+  const { pos, kind } = res;
+
+  state.bonusCatches++;
   state.combo++;
   state.maxCombo = Math.max(state.maxCombo, state.combo);
-  state.comboTimer = 1.9;
-  state.feverCharge = Math.min(100, state.feverCharge + 34);
-  state.progress = Math.min(0.84, state.progress + 0.08);
-  const pts = 500;
-  state.score += pts;
+  state.comboTimer = 2.0;
   state.hitStop = 0.048;
-  state.fx.gold = 0.85;
-  cam.shake = 0.30;
-
-  audio.luckyCatch();
+  cam.shake = 0.32;
+  audio.bonusCatch(kind);
   terrace.spawnHitBurst(pos, true);
-  terrace.spawnFirework(pos.x * 1.4, 4.8, -10.5);
-  addScreenBurst(pos.x, pos.y, pos.z, '#ff5c7a', 95);
-  spawnFlyingStars(pos.x, pos.y, pos.z, 14);
-  addPopup(pos.x, pos.y + 0.4, pos.z, '🧧 LUCKY CATCH! +500', '#ffe458', 1.24);
-  showCallout('LUCKY CATCH!!', 'gold');
-  showRewardMedal('🧧', '2027 LUCKY BONUS!', '+34% MEGA BASH CHARGE', '+500', 'lucky');
+
+  if (kind === 'fever') {
+    const pts = 800;
+    state.score += pts;
+    state.feverCharge = Math.min(100, state.feverCharge + 30);
+    terrace.spawnFirework(pos.x * 1.4, 4.9, -10.5, 1);
+    addScreenBurst(pos.x, pos.y, pos.z, '#ffe452', 100);
+    spawnFlyingStars(pos.x, pos.y, pos.z, 16);
+    addPopup(pos.x, pos.y + 0.4, pos.z, '⭐ FEVER STAR! +800', '#ffe458', 1.26);
+    activateFeverFrenzy(3.8);
+  } else if (kind === 'popper') {
+    const pts = 650;
+    state.score += pts;
+    state.progress = Math.min(0.84, state.progress + 0.10);
+    state.feverCharge = Math.min(100, state.feverCharge + 28);
+    state.fx.pink = 0.85;
+    [-2.8, 0, 2.8].forEach((fx, i) => {
+      scheduleTimer(() => {
+        terrace.spawnFirework(fx, 4.4 + i * 0.4, -10.5, i);
+        audio.fireworkPop();
+      }, i * 140);
+    });
+    addScreenBurst(pos.x, pos.y, pos.z, '#38f4e8', 100);
+    spawnFlyingStars(pos.x, pos.y, pos.z, 15);
+    addPopup(pos.x, pos.y + 0.4, pos.z, '🎉 PARTY POPPER! +650', '#78faff', 1.24);
+    showCallout('TRIPLE POP!!', 'cyan');
+    showRewardMedal('🎉', 'PARTY POPPER BLAST!', '3× AERIAL FIREWORKS + BOOST', '+650', 'popper');
+  } else {
+    const pts = 500;
+    state.score += pts;
+    state.feverCharge = Math.min(100, state.feverCharge + 36);
+    state.progress = Math.min(0.84, state.progress + 0.08);
+    state.fx.gold = 0.85;
+    terrace.spawnFirework(pos.x * 1.4, 4.8, -10.5, 2);
+    addScreenBurst(pos.x, pos.y, pos.z, '#ff5c7a', 96);
+    spawnFlyingStars(pos.x, pos.y, pos.z, 14);
+    addPopup(pos.x, pos.y + 0.4, pos.z, '🧧 LUCKY CATCH! +500', '#ffe458', 1.24);
+    showCallout('LUCKY CATCH!!', 'gold');
+    showRewardMedal('🧧', '2027 LUCKY BONUS!', '+36% MEGA BASH CHARGE', '+500', 'lucky');
+  }
   updateHUD();
 }
 
-// -------- POINTER SWIPE / TAP / POST-FINALE FIREWORKS CONTROLS --------
+// -------- POINTER SWIPE / TAP / MULTI-STYLE POST-FINALE FIREWORKS --------
 function screenToNdc(cx, cy) {
   const r = stageEl.getBoundingClientRect();
   ndc.x = ((cx - r.left) / r.width) * 2 - 1;
@@ -485,23 +577,20 @@ function probeHit(cx, cy, dx, dy, isTap = false) {
   const { sx, sy } = screenToNdc(cx, cy);
   raycaster.setFromCamera(ndc, camera);
 
-  // 1. Check mid-air Bonus Lucky Orbs first (generous hit!)
-  const orbMeshes = pinata.getLuckyOrbMeshes();
+  const orbMeshes = pinata.getBonusOrbMeshes();
   if (orbMeshes.length) {
     const oHits = raycaster.intersectObjects(orbMeshes, false);
     if (oHits.length) {
-      catchLuckyOrb(oHits[0].object.userData.luckyOrb);
+      catchBonusOrb(oHits[0].object.userData.bonusOrb);
       return true;
     }
   }
 
-  // 2. Check Piñata hit (generous 2D screen radius around piñata center so fast swipes NEVER whiff!)
   const now = performance.now();
-  if (now - state.pointer.lastHitAt < 145) return false;
+  if (now - state.pointer.lastHitAt < 140) return false;
   const cW = pinata.getWorldCenter();
   const cS = worldToScreen(cW.x, cW.y, cW.z);
-  const d = Math.hypot(sx - cS.x, sy - cS.y);
-  if (d < 108) {
+  if (Math.hypot(sx - cS.x, sy - cS.y) < 110) {
     state.pointer.lastHitAt = now;
     hitPinata(isTap ? (Math.random() < 0.5 ? -1 : 1) : dx, isTap ? -0.6 : dy, sx, sy, false);
     return true;
@@ -515,13 +604,18 @@ stageEl.addEventListener('pointerdown', (e) => {
   audio.startMusic();
   const { sx, sy } = screenToNdc(e.clientX, e.clientY);
 
-  // Post-Finale Interactive Sky Fireworks Show!
+  // Interactive Multi-Style New Year Sky Fireworks during Finale!
   if (state.phase === 'celebrate') {
-    const fx = (ndc.x) * 4.5;
+    state.skyTapCount++;
+    const fx = ndc.x * 4.5;
     const fy = Math.max(2.0, ndc.y * 4.2 + 2.8);
-    terrace.spawnFirework(fx, fy, -10.5);
+    if (state.skyTapCount % 4 === 0) {
+      terrace.spawn2027SkyFirework();
+    } else {
+      terrace.spawnFirework(fx, fy, -10.5, state.skyTapCount % 3);
+    }
     audio.fireworkPop();
-    addScreenBurst(fx, fy, -10.5, '#ffe458', 68);
+    addScreenBurst(fx, fy, -10.5, '#ffe458', 72);
     return;
   }
 
@@ -530,9 +624,8 @@ stageEl.addEventListener('pointerdown', (e) => {
   state.pointer.lx = e.clientX;
   state.pointer.ly = e.clientY;
   stageEl.setPointerCapture?.(e.pointerId);
-  slashPts.push({ x: sx, y: sy, life: 0.24 });
+  slashPts.push({ x: sx, y: sy, life: 0.26 });
 
-  // Instant tap impact support!
   probeHit(e.clientX, e.clientY, (Math.random() < 0.5 ? -1 : 1), -0.4, true);
 });
 
@@ -546,8 +639,8 @@ stageEl.addEventListener('pointermove', (e) => {
   state.pointer.ly = e.clientY;
 
   const { sx, sy } = screenToNdc(e.clientX, e.clientY);
-  slashPts.push({ x: sx, y: sy, life: 0.24 });
-  if (slashPts.length > 22) slashPts.shift();
+  slashPts.push({ x: sx, y: sy, life: 0.26 });
+  if (slashPts.length > 24) slashPts.shift();
   if (speed > 26 && Math.random() < 0.25) audio.slashWhoosh();
 
   probeHit(e.clientX, e.clientY, dx, dy, false);
@@ -568,7 +661,6 @@ feverBtn.addEventListener('click', (e) => {
   state.feverCharge = 0;
   showCallout('MEGA BASH!!', 'gold');
   showRewardMedal('⚡', 'TRIPLE WHIRLWIND BASH!', '3× INSTANT CRIT SLASHES', '+1050', 'fever');
-  // Unleash 3 rapid juicy whirlwind crit slashes!
   [0, 140, 280].forEach((ms, i) => {
     scheduleTimer(() => {
       if (state.phase === 'celebrate') return;
@@ -593,31 +685,38 @@ replayBtn.addEventListener('click', () => {
   resetMatch();
 });
 
-// -------- 2D LUMINOUS SLASH TRAIL & REWARD FX OVERLAY --------
+// -------- 2D LUMINOUS GOLDEN / RAINBOW SLASH TRAIL & REWARD FX --------
 function draw2DOverlay(dt) {
   fxCtx.clearRect(0, 0, stageW, stageH);
 
-  // Razor-sharp gleaming golden-white blade slash ribbon!
   for (let i = slashPts.length - 1; i >= 0; i--) {
     slashPts[i].life -= dt;
     if (slashPts[i].life <= 0) slashPts.splice(i, 1);
   }
   if (slashPts.length >= 2) {
+    const isFever = state.feverTimer > 0;
     fxCtx.save();
     fxCtx.lineCap = 'round';
     fxCtx.lineJoin = 'round';
     for (let i = 1; i < slashPts.length; i++) {
       const a = slashPts[i - 1], b = slashPts[i];
       const frac = i / slashPts.length;
-      fxCtx.strokeStyle = `rgba(255, 224, 72, ${Math.min(1, b.life * 4.5) * 0.9})`;
-      fxCtx.lineWidth = 3 + frac * 11;
+      const alpha = Math.min(1, b.life * 4.5);
+      if (isFever) {
+        const hue = (performance.now() * 0.45 + i * 24) % 360;
+        fxCtx.strokeStyle = `hsla(${hue}, 96%, 62%, ${alpha * 0.95})`;
+        fxCtx.lineWidth = 4 + frac * 14;
+      } else {
+        fxCtx.strokeStyle = `rgba(255, 224, 72, ${alpha * 0.92})`;
+        fxCtx.lineWidth = 3 + frac * 11;
+      }
       fxCtx.beginPath();
       fxCtx.moveTo(a.x, a.y);
       fxCtx.lineTo(b.x, b.y);
       fxCtx.stroke();
 
-      fxCtx.strokeStyle = `rgba(255, 255, 255, ${Math.min(1, b.life * 5)})`;
-      fxCtx.lineWidth = 1.5 + frac * 4.5;
+      fxCtx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+      fxCtx.lineWidth = 1.5 + frac * 4.8;
       fxCtx.beginPath();
       fxCtx.moveTo(a.x, a.y);
       fxCtx.lineTo(b.x, b.y);
@@ -626,7 +725,6 @@ function draw2DOverlay(dt) {
     fxCtx.restore();
   }
 
-  // Radiant expanding 2D impact bursts
   for (let i = screenBursts.length - 1; i >= 0; i--) {
     const b = screenBursts[i];
     b.t += dt * 2.6;
@@ -642,7 +740,6 @@ function draw2DOverlay(dt) {
     fxCtx.restore();
   }
 
-  // Flying golden stars slamming into score pill!
   for (let i = flyingStars.length - 1; i >= 0; i--) {
     const s = flyingStars[i];
     s.t += dt / s.dur;
@@ -681,7 +778,6 @@ function draw2DOverlay(dt) {
     fxCtx.restore();
   }
 
-  // Crisp navy-stroked floating score popups
   for (let i = popups.length - 1; i >= 0; i--) {
     const p = popups[i];
     p.life += dt;
@@ -730,6 +826,14 @@ function tick(now) {
   cam.shake = Math.max(0, cam.shake - dt * 1.85);
   cam.zoom = Math.max(0, cam.zoom - dt * 1.8);
 
+  if (state.feverTimer > 0 && state.phase !== 'celebrate') {
+    state.feverTimer = Math.max(0, state.feverTimer - dt);
+    if (state.feverTimer === 0) {
+      audio.setFever(false);
+      updateHUD();
+    }
+  }
+
   if (state.comboTimer > 0 && state.phase !== 'celebrate') {
     state.comboTimer -= dt;
     if (state.comboTimer <= 0) {
@@ -750,13 +854,12 @@ function tick(now) {
     if (r.cur >= r.target) r.active = false;
   }
 
-  // Grand Finale Choreographed Aerial Firework Show!
   if (state.finaleFw.left > 0) {
     state.finaleFw.timer -= dt;
     if (state.finaleFw.timer <= 0) {
       state.finaleFw.left--;
-      state.finaleFw.timer = 0.55;
-      terrace.spawnFirework((Math.random() - 0.5) * 6.8, 3.6 + Math.random() * 2.2, -10.8);
+      state.finaleFw.timer = 0.52;
+      terrace.spawnFirework((Math.random() - 0.5) * 6.8, 3.6 + Math.random() * 2.2, -10.8, state.finaleFw.left % 3);
       if (state.finaleFw.left === 2) terrace.spawn2027SkyFirework();
     }
   }
@@ -764,7 +867,6 @@ function tick(now) {
   pinata.update(dt);
   terrace.update(dt, camera);
 
-  // Expressive Camera Framing (lifts smoothly during Finale so 3D "2027" Sculpture sits proudly above Fortune Card!)
   const targetLookY = state.phase === 'celebrate' ? 0.35 : 1.35;
   const effDist = cam.dist - cam.zoom * 0.85 + (state.phase === 'celebrate' ? 0.85 : 0);
   const sx = cam.shake > 0 ? (Math.random() - 0.5) * cam.shake * 0.44 : 0;
