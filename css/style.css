@@ -152,7 +152,7 @@ html, body {
   gap: 8px;
   padding: 5px 10px;
   border-radius: 999px;
-  background: rgba(18, 34, 68, 0.72);
+  background: rgba(18, 34, 68, 0.74);
   border: 1.5px solid rgba(255, 255, 255, 0.62);
   backdrop-filter: blur(8px);
   z-index: 11;
@@ -160,16 +160,24 @@ html, body {
 }
 
 #countdown-bar.finale {
-  background: linear-gradient(90deg, rgba(255, 92, 62, 0.90), rgba(255, 186, 36, 0.92));
+  background: linear-gradient(90deg, rgba(255, 92, 62, 0.92), rgba(255, 186, 36, 0.94));
   border-color: #ffffff;
   animation: countdownPulse 0.42s ease-in-out infinite alternate;
+}
+
+#countdown-bar.fever-frenzy {
+  background: linear-gradient(90deg, #ff4468, #ffbe24, #24e0d4, #a048ff, #ff4468);
+  background-size: 240% 100%;
+  border-color: #ffffff;
+  box-shadow: 0 0 20px rgba(255, 212, 64, 0.72);
+  animation: rainbowBar 1.4s linear infinite;
 }
 
 .cd-yr {
   font-size: 11px;
   font-weight: 900;
   letter-spacing: 0.6px;
-  color: rgba(255, 255, 255, 0.85);
+  color: rgba(255, 255, 255, 0.88);
 }
 
 .cd-yr.target {
@@ -205,7 +213,7 @@ html, body {
   font-weight: 900;
   letter-spacing: 0.65px;
   color: #ffffff;
-  text-shadow: 0 1px 3px rgba(12, 24, 52, 0.85);
+  text-shadow: 0 1px 3px rgba(12, 24, 52, 0.88);
 }
 
 /* ANIMATED REWARD MEDAL CARDS */
@@ -234,7 +242,7 @@ html, body {
   border: 2px solid #ffffff;
   color: #ffffff;
   box-shadow: 0 10px 24px rgba(16, 36, 72, 0.34);
-  animation: rewardPop 1.8s cubic-bezier(0.18, 1.4, 0.35, 1) forwards;
+  animation: rewardPop 1.85s cubic-bezier(0.18, 1.4, 0.35, 1) forwards;
 }
 
 .reward-medal::after {
@@ -254,6 +262,10 @@ html, body {
 
 .reward-medal.fever {
   background: linear-gradient(135deg, #a044ff 0%, #ff4288 100%);
+}
+
+.reward-medal.popper {
+  background: linear-gradient(135deg, #10c8dc 0%, #2472ff 100%);
 }
 
 .rm-ico {
@@ -321,6 +333,11 @@ html, body {
 #callout.pink {
   color: #ff82b2;
   text-shadow: 0 5px 0 #162844, 0 0 24px rgba(255, 84, 152, 0.78);
+}
+
+#callout.cyan {
+  color: #78faff;
+  text-shadow: 0 5px 0 #162844, 0 0 24px rgba(64, 240, 255, 0.78);
 }
 
 /* SLIM BOTTOM DOCK & MEGA BASH CHARGE BUTTON */
@@ -407,7 +424,7 @@ html, body {
   transform: scale(0.95);
 }
 
-/* PERSONALIZED 2027 FORTUNE KEEPSAKE PANEL (TOP HALF REMAINS INTERACTIVE FOR FIREWORKS!) */
+/* PERSONALIZED 2027 FORTUNE KEEPSAKE PANEL */
 #result-panel {
   position: absolute;
   left: 0;
@@ -425,8 +442,8 @@ html, body {
 .sky-hint {
   padding: 4px 12px;
   border-radius: 999px;
-  background: rgba(18, 34, 68, 0.78);
-  border: 1.5px solid rgba(255, 230, 112, 0.85);
+  background: rgba(18, 34, 68, 0.80);
+  border: 1.5px solid rgba(255, 230, 112, 0.88);
   color: #ffe86c;
   font-size: 10px;
   font-weight: 900;
@@ -439,9 +456,9 @@ html, body {
   pointer-events: auto;
   width: 100%;
   max-width: 344px;
-  padding: 13px 15px 14px;
+  padding: 12px 15px 14px;
   border-radius: 24px;
-  background: rgba(255, 255, 255, 0.96);
+  background: rgba(255, 255, 255, 0.97);
   border: 2.5px solid #ffffff;
   box-shadow: 0 22px 58px rgba(10, 22, 54, 0.48);
   text-align: center;
@@ -480,12 +497,30 @@ html, body {
   animation: starSlamMid 0.46s cubic-bezier(0.18, 1.55, 0.35, 1) forwards;
 }
 
+.title-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
 #result-title {
   font-size: 22px;
   font-weight: 900;
   letter-spacing: 0.8px;
   color: var(--coral);
-  margin-bottom: 7px;
+}
+
+.album-badge {
+  font-size: 9.5px;
+  font-weight: 900;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #eaf3fc;
+  border: 1.5px solid #c6def6;
+  color: #265084;
+  letter-spacing: 0.4px;
 }
 
 .fortune-box {
@@ -493,14 +528,15 @@ html, body {
   border: 1.8px solid #ffd884;
   border-radius: 16px;
   padding: 8px 10px;
-  margin-bottom: 10px;
+  margin-bottom: 9px;
 }
 
 .fortune-head {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 5px;
   margin-bottom: 4px;
 }
 
@@ -509,18 +545,27 @@ html, body {
 }
 
 .fortune-archetype {
-  font-size: 12px;
+  font-size: 11.8px;
   font-weight: 900;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.45px;
   color: #d45208;
 }
 
 .fortune-charm {
-  font-size: 9.5px;
+  font-size: 9.2px;
   font-weight: 900;
   padding: 2px 7px;
   border-radius: 999px;
   background: linear-gradient(135deg, #ffbe26, #ff6c24);
+  color: #ffffff;
+}
+
+.new-tag {
+  font-size: 9px;
+  font-weight: 900;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ff3e72, #a840ff);
   color: #ffffff;
 }
 
@@ -604,9 +649,14 @@ html, body {
   #coach-pill { font-size: 9px; padding: 3px 10px; }
   .fever-btn { height: 38px; font-size: 12px; }
   .result-card { padding: 10px 13px 11px; }
-  #result-title { font-size: 19px; margin-bottom: 5px; }
+  #result-title { font-size: 19px; }
   .fortune-box { padding: 6px 8px; margin-bottom: 7px; }
   #replay-btn { height: 39px; font-size: 12.5px; }
+}
+
+@keyframes rainbowBar {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 240% 50%; }
 }
 
 @keyframes countdownPulse {
