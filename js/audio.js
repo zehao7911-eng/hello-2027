@@ -1,4 +1,4 @@
-// Joyful New Year's Eve Disco-Pop Celebration Groove + Piñata Slash, Candy Pop, Countdown & Grand 2027 Fireworks!
+// Joyful New Year's Eve Disco-Pop Celebration Groove + Fever Synth Arpeggio + Piñata Bat, Candy Pop & Fireworks!
 const NOTE = (n) => 440 * Math.pow(2, (n - 69) / 12);
 
 export class FestiveAudio {
@@ -6,7 +6,8 @@ export class FestiveAudio {
     this.ctx = null;
     this.muted = false;
     this.started = false;
-    this.energy = 0; // 0 .. 1 accelerates groove cleanly during countdown!
+    this.energy = 0;
+    this.fever = false;
     this.nextBeat = 0;
     this.step = 0;
   }
@@ -49,6 +50,10 @@ export class FestiveAudio {
 
   setEnergy(v) {
     this.energy = Math.max(0, Math.min(1, v));
+  }
+
+  setFever(flag) {
+    this.fever = flag;
   }
 
   _tone(freq, t, dur, { type = 'sine', gain = 0.18, attack = 0.004, glide = null, dest = null } = {}) {
@@ -100,13 +105,13 @@ export class FestiveAudio {
 
   _schedule() {
     const c = this.ctx;
-    const bpm = 118 + this.energy * 20;
+    const bpm = (this.fever ? 136 : 118) + this.energy * 18;
     const spb = 60 / bpm / 2;
     const chords = [
-      { bass: 48, notes: [64, 67, 72] }, // Cmaj
-      { bass: 50, notes: [65, 69, 72] }, // Dm7
-      { bass: 45, notes: [64, 67, 71] }, // Am7
-      { bass: 43, notes: [62, 67, 71] }, // G6
+      { bass: 48, notes: [64, 67, 72] },
+      { bass: 50, notes: [65, 69, 72] },
+      { bass: 45, notes: [64, 67, 71] },
+      { bass: 43, notes: [62, 67, 71] },
     ];
     while (this.nextBeat < c.currentTime + 0.18) {
       const t = this.nextBeat;
@@ -119,8 +124,13 @@ export class FestiveAudio {
         const b = ch.bass + (sub === 6 ? 7 : 0);
         this._tone(NOTE(b), t, spb * 1.15, { type: 'triangle', gain: 0.36, dest: bus });
       }
-      if (sub === 2 || sub === 5 || (this.energy > 0.6 && sub === 7)) {
+      if (sub === 2 || sub === 5 || (this.energy > 0.55 && sub === 7)) {
         ch.notes.forEach((n) => this._tone(NOTE(n), t, spb * 0.85, { type: 'sine', gain: 0.09, dest: bus }));
+      }
+      // Sparkling celebratory disco synth arpeggio during FEVER FRENZY!
+      if (this.fever) {
+        const arp = ch.notes[sub % 3] + (sub >= 4 ? 12 : 0);
+        this._tone(NOTE(arp), t, spb * 0.72, { type: 'triangle', gain: 0.12, dest: bus });
       }
       if (sub === 0 || sub === 4) {
         this._tone(96, t, 0.10, { type: 'sine', gain: 0.25, glide: 48, dest: bus });
@@ -136,37 +146,38 @@ export class FestiveAudio {
   slashWhoosh() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    this._noise(t, 0.12, { type: 'bandpass', freq: 1400, sweep: 3800, q: 1.8, gain: 0.24 });
+    this._noise(t, 0.11, { type: 'bandpass', freq: 1500, sweep: 4000, q: 1.8, gain: 0.25 });
   }
 
   pinataHit(combo = 1, isCrit = false) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    // Crisp hollow papier-mâché thwack + joyful candy chime!
-    this._tone(isCrit ? 220 : 185, t, 0.12, { type: 'triangle', gain: isCrit ? 0.65 : 0.48, glide: 78 });
-    this._noise(t, 0.09, { type: 'bandpass', freq: isCrit ? 2800 : 1800, q: 2.2, gain: isCrit ? 0.44 : 0.30 });
-    const root = 69 + Math.min(10, combo);
+    this._tone(isCrit ? 235 : 190, t, 0.12, { type: 'triangle', gain: isCrit ? 0.68 : 0.50, glide: 82 });
+    this._noise(t, 0.09, { type: 'bandpass', freq: isCrit ? 2900 : 1850, q: 2.2, gain: isCrit ? 0.45 : 0.30 });
+    const root = 69 + Math.min(12, combo);
     const notes = isCrit ? [root, root + 4, root + 7, root + 12] : [root, root + 5];
     notes.forEach((n, i) => {
-      this._tone(NOTE(n), t + 0.02 + i * 0.035, 0.32, { type: 'triangle', gain: isCrit ? 0.20 : 0.14 });
+      this._tone(NOTE(n), t + 0.02 + i * 0.035, 0.32, { type: 'triangle', gain: isCrit ? 0.21 : 0.14 });
     });
   }
 
-  luckyCatch() {
+  bonusCatch(kind = 'lucky') {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    [76, 81, 84, 88, 93].forEach((n, i) => {
-      this._tone(NOTE(n), t + i * 0.036, 0.36, { type: 'triangle', gain: 0.20 });
-      this._tone(NOTE(n + 12), t + i * 0.036, 0.22, { type: 'sine', gain: 0.08 });
+    const seq = kind === 'fever' ? [76, 80, 83, 88, 92, 95] : kind === 'popper' ? [72, 76, 79, 84, 88] : [76, 81, 84, 88, 93];
+    seq.forEach((n, i) => {
+      this._tone(NOTE(n), t + i * 0.036, 0.38, { type: 'triangle', gain: 0.20 });
+      this._tone(NOTE(n + 12), t + i * 0.036, 0.24, { type: 'sine', gain: 0.08 });
     });
+    if (kind === 'popper') this.fireworkPop();
   }
 
   countdownGong(num = 3) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const pitch = [67, 71, 74][Math.max(0, Math.min(2, 3 - num))];
-    this._tone(NOTE(pitch), t, 0.55, { type: 'triangle', gain: 0.34 });
-    this._tone(NOTE(pitch + 12), t, 0.40, { type: 'sine', gain: 0.16 });
+    this._tone(NOTE(pitch), t, 0.55, { type: 'triangle', gain: 0.36 });
+    this._tone(NOTE(pitch + 12), t, 0.42, { type: 'sine', gain: 0.16 });
   }
 
   fireworkPop() {
@@ -180,13 +191,12 @@ export class FestiveAudio {
   grandShatter2027() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    // Massive celebratory New Year burst + joyful ascending Auld-Lang-Syne inspired fanfare!
     this._tone(130, t, 0.48, { type: 'sine', gain: 0.78, glide: 44 });
-    this._noise(t, 0.45, { type: 'bandpass', freq: 2200, sweep: 560, gain: 0.54 });
+    this._noise(t, 0.46, { type: 'bandpass', freq: 2200, sweep: 560, gain: 0.54 });
     const fanfare = [60, 65, 65, 69, 67, 65, 67, 69, 72, 74, 77];
     fanfare.forEach((n, i) => {
-      this._tone(NOTE(n), t + 0.08 + i * 0.095, 0.55, { type: 'triangle', gain: 0.20 });
-      this._tone(NOTE(n + 12), t + 0.08 + i * 0.095, 0.35, { type: 'sine', gain: 0.08 });
+      this._tone(NOTE(n), t + 0.08 + i * 0.092, 0.55, { type: 'triangle', gain: 0.21 });
+      this._tone(NOTE(n + 12), t + 0.08 + i * 0.092, 0.35, { type: 'sine', gain: 0.08 });
     });
     setTimeout(() => this.fireworkPop(), 220);
     setTimeout(() => this.fireworkPop(), 560);
